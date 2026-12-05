@@ -52,3 +52,46 @@ qtcreator-*
 # Catkin custom files
 CATKIN_IGNORE
 
+
+# F1TENTH simulation data
+/bags/
+/rosbags/
+*.db3
+
+# Exported test data
+/drive.csv
+/odom.csv
+/scan.csv
+/lap_info.csv
+/export_rosbag_csv.py
+
+# Temporary maps and visualization previews
+/4cars_position_preview.png
+/4cars_reverse_preview.png
+/SaoPaulo_coordinate_grid.png
+/map_crop_ego.png
+/map_grid_ego.png
+
+# Backups
+/backup_multi_robot/
+*.backup
+*.bak
+*.before_gap_fix
+*.rightpass_backup
+*.speed_backup
+*.bak_4cars
+
+# Additional controller backups
+*.backup_*
+*_backup.py
+*_before_*.py
+
+# Temporary map editing files
+*.xcf
+/position_check.png
+/start_position_check.png
+
+# Temporary map checks
+/src/f1tenth_gym_ros/maps/position_check.png
+/src/f1tenth_gym_ros/maps/start_position_check.png
+/src/f1tenth_gym_ros/launch/gym_bridge_launch.py.bak_4cars

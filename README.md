@@ -1,574 +1,398 @@
-# F1TENTH Autonomous Driving Using Follow-the-Gap
-
-An autonomous driving project developed using **ROS 2 Humble** and the **F1TENTH Gym Simulator**. The vehicle uses LiDAR sensor data and a Reactive Follow-the-Gap algorithm to navigate a race track, avoid obstacles, and complete 10 laps automatically.
+# F1TENTH Four-Car Autonomous Overtaking
 
 ## 1. Project Overview
 
-The objective is to develop an autonomous vehicle controller capable of navigating a race track using LiDAR data.
+This project implements a four-car autonomous racing and overtaking system using **ROS 2 Humble**, **Ubuntu 22.04**, and the **F1TENTH Gym** simulator.
 
-Main features:
-- Reactive obstacle avoidance using Follow-the-Gap.
-- LiDAR preprocessing and noise reduction.
-- Automatic steering control.
-- Adaptive vehicle speed.
-- Emergency stopping.
-- Automatic lap counting and timing.
-- Automatic stopping after 10 completed laps.
+The simulation contains four autonomous vehicles:
 
-### Simulation Environment
+- **EGO**: the main vehicle. It starts behind the opponents and performs overtaking.
+- **OPP, OPP2, OPP3**: three opponent vehicles arranged in a single-file line.
 
-- Simulator: F1TENTH Gym
-- ROS Version: ROS 2 Humble
-- Programming Language: Python
-- Map: São Paulo Race Track
+The vehicles start with approximately **5 m between consecutive cars**. All four vehicles use LiDAR-based Follow-the-Gap control. The EGO controller additionally tracks opponent odometry and uses overtaking logic.
 
-![São Paulo Race Track](docs/images/track_map.png)
+## 2. Simulation Environment
 
-*Figure 1. São Paulo race track used for autonomous driving experiments.*
+| Component | Configuration |
+|---|---|
+| Operating system | Ubuntu 22.04 |
+| Middleware | ROS 2 Humble |
+| Simulator | F1TENTH Gym |
+| Number of vehicles | 4 |
+| Track map | SaoPaulo_obstacles |
+| LiDAR field of view | 4.7 radians |
+| LiDAR beams | 1080 |
+| EGO maximum target speed | 15.56 m/s |
+| Opponent initial maximum target speed | 4.0 m/s |
+| Lap target | 10 laps per vehicle |
 
----
+The four-car simulation uses the modified bridge `gym_bridge_4cars.py`.
 
-## 2. Methodology: Follow-the-Gap
+## 3. Map and Simulation Results
 
-Follow-the-Gap is a reactive navigation algorithm that analyzes LiDAR measurements to identify free space in front of the vehicle.
+### 3.1 SaoPaulo Obstacle Map
 
-The controller continuously processes sensor data and selects a safe direction instead of following a predefined trajectory.
+![SaoPaulo obstacle map](docs/images/map.png)
 
-### 2.1 LiDAR Data Processing
+### 3.2 Four-Car Simulation
 
-The controller receives LaserScan messages from `/scan`.
+The three opponents are arranged in a single-file formation, with EGO starting behind them.
 
-Invalid measurements are replaced with the maximum sensor range. A moving average filter with a window size of 5 is then applied to reduce noise.
+![Four cars on the track](docs/images/four_cars.png)
 
-```python
-ranges[~np.isfinite(ranges)] = data.range_max
-ranges[ranges <= 0.0] = data.range_max
+### 3.3 Lap Counter and Race Monitor
 
-ranges = np.clip(
-    ranges,
-    data.range_min,
-    data.range_max
-)
+The race monitor displays lap progress and timing information for the vehicles.
 
-window = 5
-padded = np.pad(ranges, (2, 2), mode='edge')
+![Lap counter and race monitor](docs/images/lap_counter.png)
 
-ranges = np.convolve(
-    padded,
-    np.ones(window) / window,
-    mode='valid'
-)
-```
+## 4. Project Objectives and Completion
 
-### 2.2 Forward Field of View
+| No. | Objective | Implementation / completion criterion |
+|---:|---|---|
+| 1 | Obstacle map setup | SaoPaulo obstacle map is configured and loaded by the simulator and map server. |
+| 2 | Four-car simulation | The Gym bridge supports EGO, OPP, OPP2, and OPP3. |
+| 3 | LiDAR-based autonomous driving | All four vehicles use Follow-the-Gap obstacle avoidance. |
+| 4 | EGO opponent tracking | EGO subscribes to the odometry of all three opponents. |
+| 5 | Autonomous overtaking | EGO uses opponent information and available LiDAR gaps to overtake. |
+| 6 | Opponent speed behavior | Opponents start with a lower target speed and restore their higher target speed after EGO passes. |
+| 7 | Lap counting | Each vehicle independently counts laps using odometry and a virtual start/finish gate. |
+| 8 | Race monitoring | The race monitor displays lap progress, lap times, total elapsed time, best lap, and race status. |
+| 9 | Ten-lap objective | Each vehicle is configured with a 10-lap target. A complete run should be checked to confirm all vehicles finish 10 consecutive laps without collision. |
 
-Only LiDAR measurements within the forward field of view are considered.
+**Validation note:** The 10-lap, collision-free requirement is a simulation-run criterion. Confirm it from a complete run before reporting it as a verified result.
 
-```python
-angles = (
-    data.angle_min
-    + np.arange(len(ranges)) * data.angle_increment
-)
+## 5. Control Methodology: Follow-the-Gap
 
-roi = np.where(
-    np.abs(angles) <= self.front_angle
-)[0]
-```
+All four vehicles use LiDAR-based Follow-the-Gap for reactive obstacle avoidance.
 
-The configured forward angle is ±0.65 radians.
+1. **LiDAR processing:** The controller receives LaserScan data and processes the forward field of view.
+2. **Disparity Extender:** Large differences between adjacent LiDAR measurements are detected, and obstacle regions are extended to account for vehicle width and clearance.
+3. **Safety distance:** Safety margins, stopping-distance limits, and emergency-distance checks are applied.
+4. **Largest gap detection:** The controller identifies an available gap and selects a target direction.
+5. **Steering control:** The selected gap determines the steering direction. Steering gain and filtering smooth the steering command.
+6. **Adaptive speed control:** Target speed is adjusted according to driving conditions, steering demand, and obstacle proximity.
 
-### 2.3 Emergency Stop
+A watchdog mechanism stops a vehicle if its LiDAR data is unavailable for longer than the configured timeout.
 
-The controller identifies the closest obstacle. If its distance is below 0.25 meters, the vehicle immediately receives a zero-speed command.
+## 6. Four-Car Overtaking Strategy
 
-```python
-closest_index = int(np.argmin(front_ranges))
-closest_distance = float(front_ranges[closest_index])
+### 6.1 Initial Formation
 
-if closest_distance < self.emergency_distance:
-    self.publish_drive(0.0, 0.0)
-    return
-```
+The initial formation is a single-file line:
 
-### 2.4 Safety Bubble
+- OPP3
+- OPP2
+- OPP
+- EGO
 
-A safety bubble is created around the closest obstacle. The corresponding LiDAR measurements are removed from the available free space.
+The initial spacing between consecutive vehicles is approximately 5 m. EGO starts at the rear.
 
-```python
-bubble_angle = math.asin(
-    min(
-        1.0,
-        self.safety_radius / max(closest_distance, 0.05)
-    )
-)
+### 6.2 EGO Controller
 
-bubble_size = int(
-    bubble_angle / angle_increment
-) + 2
+Implementation: `src/controllers/controllers/ego_overtake_node.py`
 
-start = max(0, closest_index - bubble_size)
+In addition to Follow-the-Gap, the EGO controller:
 
-end = min(
-    len(front_ranges),
-    closest_index + bubble_size + 1
-)
+- Subscribes to the odometry of OPP, OPP2, and OPP3.
+- Tracks opponent positions.
+- Uses opponent information to support overtaking decisions.
+- Selects available LiDAR gaps while maintaining obstacle avoidance.
+- Applies steering and speed safety constraints.
 
-front_ranges[start:end] = 0.0
-```
+The EGO maximum target speed is 15.56 m/s. Actual speed can be lower depending on safety and driving conditions.
 
-### 2.5 Finding the Largest Gap
+### 6.3 Opponent Controllers
 
-The controller identifies continuous regions of free space and selects the largest gap.
+Implementation: `src/controllers/controllers/opponent_controller.py`
 
-```python
-free_mask = front_ranges > 0.05
+All three opponents use the same controller with separate LiDAR, odometry, and drive topics.
 
-padded_mask = np.concatenate(
-    ([False], free_mask, [False])
-)
+Their speed behavior is:
 
-changes = np.diff(padded_mask.astype(int))
+1. Start with a maximum target speed of 4.0 m/s.
+2. Monitor EGO's relative position.
+3. Detect when EGO has passed the opponent.
+4. Restore the opponent's maximum target speed to 15.56 m/s.
 
-starts = np.where(changes == 1)[0]
-ends = np.where(changes == -1)[0] - 1
+The passing condition uses relative longitudinal position, lateral distance, total distance, and heading difference.
 
-if len(starts) == 0:
-    self.publish_drive(0.0, 0.0)
-    return
+## 7. Lap Counting and Race Monitoring
 
-lengths = ends - starts + 1
-best_gap = int(np.argmax(lengths))
+Each vehicle independently counts laps using odometry and a virtual start/finish gate. The lap counter checks:
 
-gap_start = starts[best_gap]
-gap_end = ends[best_gap]
+- Distance from the starting position.
+- Vehicle heading relative to the initial heading.
+- Minimum traveled distance before another lap can be counted.
 
-best_index = (gap_start + gap_end) // 2
+Each controller publishes lap information as JSON data.
 
-steering = float(front_angles[best_index])
-```
+The race monitor is implemented in `src/controllers/controllers/race_monitor.py`. It subscribes to the four lap information topics and displays:
 
-The center of the largest gap becomes the desired steering direction.
-
-### 2.6 Steering Control
-
-The steering angle is limited to the configured maximum and smoothed to reduce sudden changes.
-
-```python
-steering = float(np.clip(
-    steering,
-    -self.max_steering,
-    self.max_steering
-))
-
-steering = (
-    0.5 * self.last_steering
-    + 0.5 * steering
-)
-
-self.last_steering = steering
-```
-
----
-
-## 3. Adaptive Speed Control
-
-The vehicle adjusts its speed according to the steering angle. Larger steering angles result in lower speeds.
-
-```python
-steering_factor = (
-    abs(steering) / self.max_steering
-)
-
-speed = self.max_speed - (
-    self.max_speed - self.min_speed
-) * (min(steering_factor, 1.0) ** 0.6)
-```
-
-Additional speed reduction is applied when an obstacle is close to the front of the vehicle.
-
-```python
-center = len(front_ranges) // 2
-
-front_window = front_ranges[
-    max(0, center - 20):
-    min(len(front_ranges), center + 21)
-]
-
-front_distance = float(np.min(front_window))
-
-if front_distance < 1.5:
-    speed = min(speed, 0.6)
-
-if front_distance < 0.8:
-    speed = min(speed, 0.4)
-```
-
-### Vehicle Parameters
-
-| Parameter | Value | Description |
-|---|---:|---|
-| Maximum speed | 15.28 m/s | 55 km/h maximum |
-| Minimum speed | 2.0 m/s | Minimum adaptive speed |
-| Maximum steering | 0.4189 rad | Steering angle limit |
-| Safety radius | 0.40 m | Obstacle safety bubble |
-| Emergency distance | 0.25 m | Emergency stop threshold |
-| Forward field of view | ±0.65 rad | LiDAR forward region |
-| LiDAR smoothing window | 5 | Moving average filter |
-| Target laps | 10 | Required number of laps |
-
-**Note:** 15.28 m/s is the configured maximum speed. Actual speed changes dynamically according to steering angle and obstacle distance.
-
----
-
-## 4. Automatic Lap Counting and Timing
-
-The controller uses odometry data from `/ego_racecar/odom`.
-
-The first received vehicle position is recorded as the virtual start/finish position.
-
-A lap is detected when:
-1. The vehicle moves more than 5 meters away from the starting position.
-2. The vehicle returns within 2 meters of the starting position.
-3. The vehicle heading is within the configured heading tolerance.
-4. The vehicle has traveled at least 50 meters since the previous lap.
-
-The controller calculates individual lap times and total elapsed time using `time.monotonic()`.
-
-```python
-now = time.monotonic()
-
-lap_elapsed = now - self.last_lap_time
-total_elapsed = now - self.start_time
-
-self.last_lap_time = now
-self.lap_times.append(lap_elapsed)
-```
-
-Lap information is published through `/lap_info` using a `std_msgs/msg/String` message containing JSON data.
-
-After completing 10 laps, the controller publishes a zero-speed command and stops the vehicle.
-
----
-
-## 5. Lap Timer Display Implementation
-
-A separate ROS 2 node named `lap_timer_display.py` displays lap information in another terminal.
-
-It subscribes to `/lap_info`, receives JSON messages from the main controller, and displays:
-- Current lap number.
-- Individual lap times.
+- Lap times for all four vehicles.
 - Total elapsed time.
-- Completion status.
+- Best lap time.
+- Current race status.
+- Completed laps out of 10.
 
-### Complete Code: `lap_timer_display.py`
+## 8. ROS 2 Communication Architecture
 
-```python
-import json
+| Vehicle | LiDAR input | Odometry input | Drive output | Lap information |
+|---|---|---|---|---|
+| EGO | `/scan` | `/ego_racecar/odom` | `/drive` | `/ego_lap_info` |
+| OPP | `/opp_scan` | `/opp_racecar/odom` | `/opp_drive` | `/opp_lap_info` |
+| OPP2 | `/opp2_scan` | `/opp2_racecar/odom` | `/opp2_drive` | `/opp2_lap_info` |
+| OPP3 | `/opp3_scan` | `/opp3_racecar/odom` | `/opp3_drive` | `/opp3_lap_info` |
 
-import rclpy
-from rclpy.node import Node
-from std_msgs.msg import String
+The EGO controller also subscribes to all three opponent odometry topics. The race monitor subscribes to all four lap information topics.
 
-
-class LapTimerDisplay(Node):
-
-    def __init__(self):
-        super().__init__('lap_timer_display')
-
-        self.subscription = self.create_subscription(
-            String,
-            '/lap_info',
-            self.lap_callback,
-            10
-        )
-
-        self.get_logger().info('Waiting for lap information...')
-
-    def lap_callback(self, msg):
-        try:
-            data = json.loads(msg.data)
-
-            lap = data['lap']
-            target = data['target_laps']
-            lap_times = data['lap_times']
-            total_time = data['total_time']
-            finished = data['finished']
-
-            print('\033[2J\033[H', end='')
-
-            print('=' * 38)
-            print('          F1TENTH LAP TIMER')
-            print('=' * 38)
-
-            print(f'\nCurrent Lap: {lap} / {target}\n')
-
-            print('LAP TIMES')
-            print('-' * 38)
-
-            for i, lap_time in enumerate(lap_times, 1):
-                print(f'Lap {i:2}: {lap_time:8.2f} seconds')
-
-            print('-' * 38)
-            print(f'Total Time: {total_time:.2f} seconds')
-
-            if finished:
-                print('\n*** 10 LAPS COMPLETED! ***')
-                print('*** CAR STOPPED ***')
-
-            print('=' * 38, flush=True)
-
-        except (KeyError, ValueError, TypeError) as error:
-            self.get_logger().error(f'Invalid lap data: {error}')
-
-
-def main(args=None):
-    rclpy.init(args=args)
-
-    node = LapTimerDisplay()
-
-    try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        node.destroy_node()
-        rclpy.shutdown()
-
-
-if __name__ == '__main__':
-    main()
-```
-
-### Registering the Executable
-
-The `lap_timer_display` executable must be registered in `setup.py`.
-
-```python
-'lap_timer_display = controllers.lap_timer_display:main',
-```
-
-The main controller executable is also registered:
-
-```python
-'gap_node = controllers.gap_node:main',
-```
-
----
-
-## 6. ROS 2 Communication
-
-The controller communicates with the simulator through ROS 2 topics.
-
-| Topic | Message Type | Function |
-|---|---|---|
-| `/scan` | `sensor_msgs/msg/LaserScan` | LiDAR sensor measurements |
-| `/ego_racecar/odom` | `nav_msgs/msg/Odometry` | Vehicle position and orientation |
-| `/drive` | `ackermann_msgs/msg/AckermannDriveStamped` | Vehicle speed and steering commands |
-| `/lap_info` | `std_msgs/msg/String` | Lap count and timing information |
-
-### Communication Flow
+## 9. Project Code Structure
 
 ```text
-       F1TENTH Simulator
-               |
-               v
-          LiDAR Sensor
-               |
-               v
-             /scan
-               |
-               v
-    Follow-the-Gap Controller
-               |
-       +-------+-------+
-       |               |
-       v               v
-  Obstacle         Adaptive
-  Avoidance        Speed Control
-       |               |
-       +-------+-------+
-               |
-               v
-             /drive
-               |
-               v
-        Vehicle Movement
-
-       Vehicle Odometry
-               |
-               v
-      /ego_racecar/odom
-               |
-               v
-       Lap Counter & Timer
-               |
-               v
-           /lap_info
-               |
-               v
-      Lap Timer Display
-```
-
----
-
-## 7. Code Structure
-
-```text
-F1Tenth-Repository/
-│
-├── src/
-│   ├── controllers/
-│   │   ├── controllers/
-│   │   │   ├── gap_node.py
-│   │   │   └── lap_timer_display.py
-│   │   │
-│   │   └── setup.py
-│   │
-│   └── f1tenth_gym_ros/
-│       ├── maps/
-│       │   ├── SaoPaulo_map.png
-│       │   └── SaoPaulo_map.yaml
-│       └── config/
-│
+F1Tenth-Vehicle-Sensor-Project/
+├── README.md
 ├── docs/
 │   └── images/
-│       ├── track_map.png
-│       ├── vehicle_running.png
-│       └── lap_timer.png
-│
-└── README.md
+│       ├── map.png
+│       ├── four_cars.png
+│       └── lap_counter.png
+└── src/
+    ├── controllers/
+    │   ├── controllers/
+    │   │   ├── ego_overtake_node.py
+    │   │   ├── opponent_controller.py
+    │   │   ├── race_monitor.py
+    │   │   ├── gap_node.py
+    │   │   └── lap_timer_display.py
+    │   ├── launch/
+    │   │   └── four_cars.launch.py
+    │   ├── package.xml
+    │   └── setup.py
+    └── f1tenth_gym_ros/
+        ├── config/
+        │   └── sim.yaml
+        ├── launch/
+        │   ├── gym_bridge_launch.py
+        │   ├── gym_bridge.rviz
+        │   ├── ego_racecar.xacro
+        │   ├── opp_racecar.xacro
+        │   ├── opp2_racecar.xacro
+        │   └── opp3_racecar.xacro
+        ├── maps/
+        │   ├── SaoPaulo_obstacles.png
+        │   └── SaoPaulo_obstacles.yaml
+        ├── package.xml
+        └── f1tenth_gym_ros/
+            ├── gym_bridge.py
+            └── gym_bridge_4cars.py
 ```
 
 ### Main Files
 
-| File | Description |
+| File | Purpose |
 |---|---|
-| `gap_node.py` | Main Follow-the-Gap controller, obstacle avoidance, speed control, lap counter and timing publisher |
-| `lap_timer_display.py` | Separate terminal display for lap timing information |
-| `setup.py` | Registers ROS 2 executable entry points |
-| `SaoPaulo_map.png` | Race track map |
+| `ego_overtake_node.py` | EGO Follow-the-Gap and overtaking controller |
+| `opponent_controller.py` | Follow-the-Gap controller for the three opponents |
+| `race_monitor.py` | Displays lap times and race progress |
+| `four_cars.launch.py` | Launches all four vehicle controllers |
+| `gym_bridge_4cars.py` | Connects the four-car Gym simulation to ROS 2 |
+| `gym_bridge_launch.py` | Launches the simulator, bridge, map server, and vehicle models |
+| `sim.yaml` | Simulator configuration, including map path and vehicle count |
 
----
+## 10. Installation
 
-## 8. Installation and Execution
+### 10.1 Requirements
 
-### Requirements
-
-- Ubuntu Linux
+- Ubuntu 22.04
 - ROS 2 Humble
-- F1TENTH Gym Simulator
 - Python 3
-- Required ROS 2 packages and dependencies
+- Git
+- `colcon`
+- `rosdep`
+- F1TENTH Gym and its Python dependencies
 
-### Step 1: Build the Workspace
+Install the ROS build and dependency tools if they are not already installed:
 
 ```bash
-source /opt/ros/humble/setup.bash
-
-cd ~/F1Tenth-Repository
-
-colcon build --packages-select controllers
+sudo apt update
+sudo apt install -y git python3-pip python3-colcon-common-extensions python3-rosdep
 ```
 
-### Step 2: Launch the Simulator
+If `rosdep` has not been initialized on this computer, initialize it once:
 
-Open Terminal 1:
+```bash
+sudo rosdep init
+rosdep update
+```
+
+If `sudo rosdep init` reports that it has already been initialized, continue with `rosdep update`.
+
+### 10.2 Install F1TENTH Gym
+
+Install the F1TENTH Gym environment from its official repository:
+
+```bash
+cd ~
+git clone https://github.com/f1tenth/f1tenth_gym.git
+python3 -m pip install --user -e ~/f1tenth_gym
+```
+
+The Gym environment is a separate dependency and is not included in this project repository.
+
+### 10.3 Clone This Project
+
+```bash
+cd ~
+git clone https://github.com/Xenga27/F1Tenth-Vehicle-Sensor-Project.git
+cd ~/F1Tenth-Vehicle-Sensor-Project
+```
+
+### 10.4 Configure the Map Path
+
+The simulator configuration uses an absolute map path. Update it to match the location where this repository was cloned.
+
+Open the configuration:
+
+```bash
+nano ~/F1Tenth-Vehicle-Sensor-Project/src/f1tenth_gym_ros/config/sim.yaml
+```
+
+Under `bridge` → `ros__parameters`, set these values:
+
+```yaml
+map_path: '/home/YOUR_USERNAME/F1Tenth-Vehicle-Sensor-Project/src/f1tenth_gym_ros/maps/SaoPaulo_obstacles'
+map_img_ext: '.png'
+num_agent: 4
+```
+
+Replace `YOUR_USERNAME` with the Linux username on your computer. Keep the map path without the `.png` or `.yaml` extension. Save the file before building.
+
+### 10.5 Install ROS Package Dependencies
 
 ```bash
 source /opt/ros/humble/setup.bash
+cd ~/F1Tenth-Vehicle-Sensor-Project
 
+rosdep install --from-paths src --ignore-src -r -y --rosdistro humble
+```
+
+### 10.6 Build the Workspace
+
+```bash
+source /opt/ros/humble/setup.bash
+cd ~/F1Tenth-Vehicle-Sensor-Project
+
+colcon build --symlink-install
+source install/setup.bash
+```
+
+If the build completes successfully, continue to the launch instructions.
+
+## 11. Running the Simulation
+
+Use **three separate terminals**. Run the commands in the order shown below. In every terminal, source ROS 2 and the workspace and use the same `ROS_DOMAIN_ID`.
+
+### Terminal 1 — Simulator, Bridge, Map, and RViz
+
+```bash
+source /opt/ros/humble/setup.bash
 export ROS_DOMAIN_ID=20
-
-cd ~/F1Tenth-Repository
-
+cd ~/F1Tenth-Vehicle-Sensor-Project
 source install/setup.bash
 
 ros2 launch f1tenth_gym_ros gym_bridge_launch.py
 ```
 
-### Step 3: Run the Follow-the-Gap Controller
+This launches the four-car Gym bridge, RViz, map server, lifecycle manager, and robot state publishers.
 
-Open Terminal 2:
+### Terminal 2 — Four Vehicle Controllers
+
+Wait until the simulator and bridge are running. Then open Terminal 2:
 
 ```bash
 source /opt/ros/humble/setup.bash
-
 export ROS_DOMAIN_ID=20
-
-cd ~/F1Tenth-Repository
-
+cd ~/F1Tenth-Vehicle-Sensor-Project
 source install/setup.bash
 
-ros2 run controllers gap_node
+ros2 launch controllers four_cars.launch.py
 ```
 
-### Step 4: Run the Lap Timer Display
+This launches the EGO overtaking controller and the three opponent controllers.
+
+### Terminal 3 — Race Monitor
 
 Open Terminal 3:
 
 ```bash
 source /opt/ros/humble/setup.bash
-
 export ROS_DOMAIN_ID=20
-
-cd ~/F1Tenth-Repository
-
+cd ~/F1Tenth-Vehicle-Sensor-Project
 source install/setup.bash
 
-ros2 run controllers lap_timer_display
+ros2 run controllers race_monitor
 ```
 
-The vehicle will start autonomous navigation. The lap timer display will show timing information as laps are completed.
+The race monitor displays lap progress and timing information for all four vehicles.
 
-After completing 10 laps, the controller automatically publishes a zero-speed command.
+## 12. Expected Results
 
----
+After all three terminals are running:
 
-## 9. Experimental Results
+1. The SaoPaulo obstacle map is displayed in RViz.
+2. Four vehicles appear in the simulation.
+3. EGO starts behind the three opponents.
+4. All vehicles navigate using LiDAR-based Follow-the-Gap.
+5. EGO detects and overtakes the opponents when a safe gap is available.
+6. Each opponent changes its target speed after EGO passes it.
+7. The race monitor displays lap progress and timing.
+8. Each vehicle is configured to stop after completing 10 laps.
 
-The controller was tested on the São Paulo race track using the F1TENTH Gym Simulator.
+The final project objective is for all four vehicles to complete 10 consecutive laps without collision. Confirm this criterion in a complete simulation run.
 
-![Autonomous Vehicle Running](docs/images/vehicle_running.png)
+## 13. Troubleshooting
 
-*Figure 2. Autonomous vehicle navigating the São Paulo race track.*
+### Map does not load
 
-### Lap Timing Results
+- Check that `map_path` in `src/f1tenth_gym_ros/config/sim.yaml` points to the map file in your cloned repository.
+- Check that both `SaoPaulo_obstacles.png` and `SaoPaulo_obstacles.yaml` exist in `src/f1tenth_gym_ros/maps/`.
+- Rebuild the workspace after changing the configuration file.
 
-![Lap Timer Results](docs/images/lap_timer.png)
+### ROS 2 cannot find a package or executable
 
-*Figure 3. Lap counter and timing display after the autonomous driving test.*
+Source both ROS 2 and the workspace in the terminal:
 
-| Performance Metric | Result |
-|---|---:|
-| Target laps | 10 |
-| Completed laps | 10 |
-| Total time | 410.71 s |
-| Average lap time | 41.07 s |
-| Fastest lap | 40.73 s |
-| Slowest lap | 41.63 s |
+```bash
+source /opt/ros/humble/setup.bash
+cd ~/F1Tenth-Vehicle-Sensor-Project
+source install/setup.bash
+```
 
-The vehicle successfully completed all 10 laps. The controller recorded individual lap times and total elapsed time, then automatically stopped the vehicle after the final lap.
+If package files have changed, rebuild:
 
----
+```bash
+colcon build --symlink-install
+source install/setup.bash
+```
 
-## 10. Conclusion
+### Python cannot import F1TENTH Gym
 
-This project demonstrates an autonomous driving system using ROS 2 and the Follow-the-Gap algorithm.
+Check that the Gym repository was installed in the same Python environment used to run ROS 2:
 
-The controller processes LiDAR measurements to identify free space, avoid obstacles, and select a safe steering direction. Adaptive speed control improves navigation around corners and nearby obstacles.
+```bash
+python3 -m pip show f110-gym gym
+```
 
-A separate lap timer display and odometry-based lap counter were also implemented to measure performance over 10 laps.
+If it is missing, install it again using the instructions in Section 10.2.
 
-The simulation results demonstrate that the vehicle can navigate the selected race track autonomously, complete the required laps, and stop automatically at the end of the experiment.
+## 14. Conclusion
 
----
+This project extends a reactive Follow-the-Gap controller into a multi-vehicle autonomous racing system. It combines LiDAR-based obstacle avoidance, opponent odometry tracking, overtaking logic, adaptive speed behavior, and independent lap monitoring in a four-car F1TENTH simulation.
 
-## 11. Future Improvements
+## 15. Future Improvements
 
-Possible future improvements include:
-
-- More advanced speed planning for sharp corners.
-- Improved obstacle detection and gap selection.
-- More accurate lap detection.
-- Testing on additional race tracks.
-- Comparing performance under different maximum speed settings.
+- Improve multi-vehicle coordination.
+- Optimize overtaking trajectories.
+- Improve speed planning in sharp corners.
+- Evaluate different initial vehicle formations.
+- Develop more robust collision avoidance and traffic prediction.

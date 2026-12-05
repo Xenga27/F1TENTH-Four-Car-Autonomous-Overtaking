@@ -33,6 +33,15 @@ bridge:
     opp_odom_topic: 'odom'
     opp_ego_odom_topic: 'opp_odom'
     opp_drive_topic: 'opp_drive'
+    opp2_namespace: 'opp2_racecar'
+    opp2_scan_topic: 'opp2_scan'
+    opp2_odom_topic: 'odom'
+    opp2_drive_topic: 'opp2_drive'
+
+    opp3_namespace: 'opp3_racecar'
+    opp3_scan_topic: 'opp3_scan'
+    opp3_odom_topic: 'odom'
+    opp3_drive_topic: 'opp3_drive'
 
     # transform related
     scan_distance_to_base_link: 0.0
@@ -42,21 +51,28 @@ bridge:
     scan_beams: 1080
 
     # map parameters
-    map_path: '/home/admin2/F1Tenth-Repository/src/f1tenth_gym_ros/maps/SaoPaulo_map'
+    map_path: '/home/admin2/F1Tenth-Repository/src/f1tenth_gym_ros/maps/SaoPaulo_obstacles'
     map_img_ext: '.png'
 
     # opponent parameters
-    num_agent: 1
+    num_agent: 4
 
     # ego starting pose on map
     sx: 0.0
     sy: 0.0
-    stheta: -1.8416
+    stheta: -1.313
 
     # opp starting pose on map
-    sx1: 9.5
-    sy1: 8.5
-    stheta1: 3.14
+    sx1: 1.275
+    sy1: -4.835
+    stheta1: -1.313
 
+    sx2: 2.55
+    sy2: -9.67
+    stheta2: -1.313
+
+    sx3: 3.825
+    sy3: -14.505
+    stheta3: -1.313
     # teleop
     kb_teleop: True
