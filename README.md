@@ -339,7 +339,7 @@ The race monitor displays lap progress and timing information for all four vehic
 Video: https://youtu.be/F1U-YeaDrMY?si=Z9CsWTR80IwQjlAv
 Rosbag: 
 
-## 12. Expected Results
+## 13. Expected Results
 
 After all three terminals are running:
 
@@ -354,7 +354,7 @@ After all three terminals are running:
 
 The final project objective is for all four vehicles to complete 10 consecutive laps without collision. Confirm this criterion in a complete simulation run.
 
-## 13. Troubleshooting
+## 14. Troubleshooting
 
 ### Map does not load
 
@@ -389,11 +389,11 @@ python3 -m pip show f110-gym gym
 
 If it is missing, install it again using the instructions in Section 10.2.
 
-## 14. Conclusion
+## 15. Conclusion
 
 This project extends a reactive Follow-the-Gap controller into a multi-vehicle autonomous racing system. It combines LiDAR-based obstacle avoidance, opponent odometry tracking, overtaking logic, adaptive speed behavior, and independent lap monitoring in a four-car F1TENTH simulation.
 
-## 15. Future Improvements
+## 16. Future Improvements
 
 - Improve multi-vehicle coordination.
 - Optimize overtaking trajectories.
