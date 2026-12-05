@@ -335,6 +335,10 @@ ros2 run controllers race_monitor
 
 The race monitor displays lap progress and timing information for all four vehicles.
 
+## 12. Result
+Video: https://youtu.be/F1U-YeaDrMY?si=Z9CsWTR80IwQjlAv
+Rosbag: 
+
 ## 12. Expected Results
 
 After all three terminals are running:
