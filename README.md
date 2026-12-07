@@ -101,6 +101,7 @@ In addition to Follow-the-Gap, the EGO controller:
 - Applies steering and speed safety constraints.
 
 The EGO maximum target speed is 15.56 m/s. Actual speed can be lower depending on safety and driving conditions.
+The average velocity when EGO run the map is 6.06 m/s.
 
 ### 6.3 Opponent Controllers
 
@@ -116,6 +117,9 @@ Their speed behavior is:
 4. Restore the opponent's maximum target speed to 15.56 m/s.
 
 The passing condition uses relative longitudinal position, lateral distance, total distance, and heading difference.
+The average velocity when OPP 1 run the map is 5.49 m/s.
+The average velocity when OPP 2 run the map is 5.53 m/s.
+The average velocity when OPP 3 run the map is 5.56 m/s.
 
 ## 7. Lap Counting and Race Monitoring
 
@@ -337,6 +341,8 @@ The race monitor displays lap progress and timing information for all four vehic
 
 ## 12. Result
 Video: https://youtu.be/F1U-YeaDrMY?si=Z9CsWTR80IwQjlAv
+
+Video showing car evaded obstacle and avg velocity: https://youtu.be/fuI7zCPJ07Q?si=ayoouNpIg4bcA-WG
 
 Rosbag: https://drive.google.com/drive/folders/1oSOrKgFceAqkB7wzLIaH4DMd83WUqESX?usp=sharing
 
