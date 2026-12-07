@@ -7,7 +7,7 @@ This project implements a four-car autonomous racing and overtaking system using
 The simulation contains four autonomous vehicles:
 
 - **EGO**: the main vehicle. It starts behind the opponents and performs overtaking.
-- **OPP1, OPP2, OPP3**: three opponent vehicles arranged in a single-file line.
+- **OPP, OPP2, OPP3**: three opponent vehicles arranged in a single-file line.
 
 The vehicles start with approximately **5 m between consecutive cars**. All four vehicles use LiDAR-based Follow-the-Gap control. The EGO controller additionally tracks opponent odometry and uses overtaking logic.
 
@@ -83,7 +83,7 @@ The initial formation is a single-file line:
 
 - OPP3
 - OPP2
-- OPP1
+- OPP
 - EGO
 
 The initial spacing between consecutive vehicles is approximately 5 m. EGO starts at the rear.
@@ -117,7 +117,7 @@ Their speed behavior is:
 4. Restore the opponent's maximum target speed to 15.56 m/s.
 
 The passing condition uses relative longitudinal position, lateral distance, total distance, and heading difference.
-The average velocity when OPP1 run the map is 5.49 m/s.
+The average velocity when OPP run the map is 5.49 m/s.
 The average velocity when OPP2 run the map is 5.53 m/s.
 The average velocity when OPP3 run the map is 5.56 m/s.
 
